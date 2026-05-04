@@ -1,0 +1,314 @@
+<div class="slot-machine">
+  <div class="bg-pattern"></div>
+
+  @if (showHomeScreen()) {
+    <div class="home-screen">
+      <h1 class="home-title">slot.AI</h1>
+      <div class="home-rules">
+        <h2 class="home-rules-title">How to play</h2>
+        <ul class="home-rules-list">
+          <li>Describe the scene you expect or use <strong>Auto generate</strong>.</li>
+          <li>Choose your bet and hit <strong>Spin</strong>.</li>
+          <li>The middle row is your result. Two images are generated; your win = bet × multiplier by match %.</li>
+          <li><strong>Golden Ticket:</strong> three consecutive tickets on the middle row trigger <strong>8 free spins</strong> at <strong>2×</strong>; during free games, the same pattern adds <strong>+5 spins</strong>.</li>
+          <li>Tap <strong>i</strong> in-game for rules and payout table.</li>
+        </ul>
+      </div>
+      <p class="home-slide-label">Slide to play the game</p>
+      <div
+        #slideTrackRef
+        class="slide-track"
+        role="slider"
+        [attr.aria-valuenow]="slideProgress()"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-label="Slide to start game"
+      >
+        <div class="slide-thumb" [style.left]="slideProgress() + '%'" (mousedown)="startSlideDrag()" (touchstart)="startSlideDrag($event)"></div>
+        <span class="slide-text">Slide to play</span>
+      </div>
+    </div>
+  } @else {
+  <div
+    class="slot-inner"
+    [class.free-games-active]="isFreeGamesActive()"
+    [ngClass]="celebrationClasses()"
+  >
+  @if (winCelebration() === 'epic') {
+    <div class="confetti-layer" aria-hidden="true">
+      @for (piece of confettiIndices; track piece) {
+        <span class="confetti-bit" [style.animation-delay.ms]="piece * 45"></span>
+      }
+    </div>
+  }
+  <header class="top-bar">
+    <button
+      type="button"
+      class="sound-toggle"
+      (click)="toggleSound()"
+      [attr.aria-pressed]="soundEnabled()"
+      [attr.aria-label]="soundEnabled() ? 'Sound on, click to mute' : 'Sound off, click to enable'"
+    >
+      {{ soundEnabled() ? '🔊' : '🔇' }}
+    </button>
+    <div class="game-title">
+      <h1>slot.AI</h1>
+    </div>
+    @if (showFreeGamesCounter()) {
+      <div class="free-games-hud">
+        <span class="free-games-badge">FREE GAMES</span>
+        <span class="free-games-meta">Spins left: {{ isFreeGamesActive() ? freeSpinsLeft() : 0 }}</span>
+        <span class="free-games-meta">Multiplier: {{ freeGamesMultiplier() }}x</span>
+      </div>
+    }
+  </header>
+  <div class="session-stats" aria-live="polite">
+    <span class="session-stat">Best match: <strong>{{ sessionBestMatch() }}%</strong></span>
+    <span class="session-stat">Best win: <strong>{{ sessionBestWin() > 0 ? ('$' + sessionBestWin().toLocaleString('en-GB', { minimumFractionDigits: 2 })) : '—' }}</strong></span>
+    <span class="session-stat">Win streak: <strong>{{ winningStreak() }}</strong></span>
+    <span class="session-stat">Hot streak (55%+): <strong>{{ hotStreak() }}</strong></span>
+  </div>
+  @if (nearMissToast()) {
+    <div class="near-miss-toast" role="status">{{ nearMissToast() }}</div>
+  }
+  @if (freeGamesTriggerMessage()) {
+    <div class="free-games-message" [class.active]="isFreeGamesActive()">
+      {{ freeGamesTriggerMessage() }}
+    </div>
+  }
+
+  @if (showInfoModal()) {
+    <div class="info-modal-backdrop" (click)="closeInfoModal()" role="button" tabindex="0" (keydown)="$event.key === 'Escape' && closeInfoModal()">
+      <div class="info-modal info-modal-no-scroll" (click)="$event.stopPropagation()" role="dialog" [attr.aria-labelledby]="infoModalScreen() === 'howto' ? 'how-to-play-title' : 'payout-title'">
+        <div class="info-modal-header">
+          <h2 [id]="infoModalScreen() === 'howto' ? 'how-to-play-title' : 'payout-title'">{{ infoModalScreen() === 'howto' ? 'How to Play' : 'Match = Win' }}</h2>
+          <button class="info-modal-close" (click)="closeInfoModal()" aria-label="Close">&times;</button>
+        </div>
+        <div class="info-modal-body info-modal-body-fixed">
+          @if (infoModalScreen() === 'howto') {
+            <p class="info-modal-intro">Describe a scene, choose bet, spin. The middle row is your result. Win = bet × multiplier by match %.</p>
+            <ul class="info-modal-steps">
+              <li>Describe expectation or use <strong>Auto generate</strong></li>
+              <li>Choose bet → Spin</li>
+              <li>Nudge reels with ▲ ▼ if needed</li>
+              <li>Match % (both images) → multiplier on bet</li>
+              <li><strong>Golden Ticket</strong> on the middle row: <strong>three in a row</strong> → <strong>8 free spins</strong> at <strong>2×</strong>. During free games, same pattern → <strong>+5 spins</strong>.</li>
+            </ul>
+            <button type="button" class="info-modal-payout-btn" (click)="showPayoutScreen()">Payout table</button>
+          } @else {
+            <table class="payout-table payout-table-screen">
+              <thead>
+                <tr>
+                  <th>Similarity</th>
+                  <th>Multiplier</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of payoutTable; track row.match) {
+                  <tr>
+                    <td>{{ row.match }}</td>
+                    <td>{{ row.multiplier }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <button type="button" class="info-modal-back-btn" (click)="showHowToScreen()">← Back</button>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (showResultModal() && lastSpinResult(); as result) {
+    <div class="result-modal-backdrop" (click)="closeResultModal()" role="button" tabindex="0" (keydown)="$event.key === 'Escape' && closeResultModal()">
+      <div class="result-modal" (click)="$event.stopPropagation()" role="dialog" aria-labelledby="result-modal-title">
+        <div class="result-modal-header">
+          <h2 id="result-modal-title">slot.AI · Spin results</h2>
+          <button class="result-modal-close" (click)="closeResultModal()" aria-label="Close">&times;</button>
+        </div>
+        <div class="result-modal-body">
+          <div class="result-modal-images">
+            <div class="result-image-box">
+              <h3 class="result-image-label">From reels</h3>
+              <img [src]="reelImageSrc()" alt="From reel stops" class="result-modal-img" />
+            </div>
+            <div class="result-image-box">
+              <h3 class="result-image-label">From your description</h3>
+              <img [src]="userImageSrc()" alt="From your description" class="result-modal-img" />
+            </div>
+          </div>
+          <p class="result-modal-score">Match: {{ result.similarityScore }}%</p>
+          @if (lastWin() > 0) {
+            <p class="result-modal-win">Payout: {{ lastWinFormatted() }}</p>
+          }
+          <div class="result-modal-actions">
+            <button type="button" class="result-modal-copy-btn" (click)="copyBrag()">Copy brag</button>
+          </div>
+          @if (shareFeedback()) {
+            <p class="share-feedback">{{ shareFeedback() }}</p>
+          }
+          <button type="button" class="result-modal-similarities-btn" (click)="toggleSimilarities()">
+            {{ showSimilaritiesInModal() ? 'Hide' : 'View' }} similarities
+          </button>
+          @if (showSimilaritiesInModal()) {
+            <div class="result-modal-similarities">
+              <ul class="similarities-list">
+                @for (item of (result.similarities && result.similarities.length ? result.similarities : ['No comparison details.']); track item) {
+                  <li>{{ item }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <div class="main-area">
+    <aside class="left-panel">
+      <span class="vertical-label">REEL SET</span>
+    </aside>
+
+    <!-- Fixed-size reel box: words fill the rectangle, no expand on resize -->
+    <div class="reel-frame">
+      <div class="reel-grid">
+        @for (reelIdx of [0,1,2,3,4]; track reelIdx) {
+          <div class="reel-column-wrapper">
+            <div class="reel-column" [class.spinning]="reelSpinning()[reelIdx]">
+              <div class="reel-window">
+                <div
+                  class="reel-strip-inner"
+                  [class.spinning]="reelSpinning()[reelIdx]"
+                  [style.transform]="'translateY(' + getReelTranslateY(reelIdx) + 'px)'"
+                >
+                  @for (word of getReelStrip(reelIdx); track $index) {
+                    <div
+                      class="reel-cell"
+                      [ngClass]="getWordClass(word)"
+                    >
+                      <span class="word-text">{{ word }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+            <div class="nudge-controls">
+              <button class="nudge-btn" (click)="nudgeUp(reelIdx)" [disabled]="isSpinning() || !canNudgeUp(reelIdx)" aria-label="Nudge up">▲</button>
+              <button class="nudge-btn" (click)="nudgeDown(reelIdx)" [disabled]="isSpinning() || !canNudgeDown(reelIdx)" aria-label="Nudge down">▼</button>
+            </div>
+          </div>
+        }
+      </div>
+      <!-- Middle row highlight bar (overlay) -->
+      <div class="middle-row-highlight" aria-hidden="true"></div>
+    </div>
+
+    <aside class="right-panel">
+      <div class="bet-display">
+        <span class="bet-label">BET</span>
+        <span class="bet-value">{{ betFormatted() }}</span>
+      </div>
+      <div class="spin-row">
+        <button class="spin-btn" (click)="spin()" [disabled]="isSpinning()" [class.spinning]="isSpinning()">
+          <span class="spin-icon"></span>
+          <span class="spin-label">SPIN</span>
+        </button>
+        @if (showDebugTools) {
+          <button
+            type="button"
+            class="view-results-btn view-results-btn--debug"
+            (click)="debugSpin()"
+            [disabled]="isSpinning()"
+          >
+            Debug Spin
+          </button>
+        }
+        <button class="info-icon-btn" (click)="openInfoModal()" aria-label="How to play">
+          <span class="info-icon">i</span>
+        </button>
+      </div>
+      @if (hasSavedResults()) {
+        <button type="button" class="view-results-btn" (click)="openResultModal()">
+          View results
+        </button>
+      }
+    </aside>
+  </div>
+
+  <!-- Describe your expectation first — this is used to generate the right-hand image -->
+  <section class="expectation-section">
+    <div class="expectation-panel">
+      <label class="expectation-label">Describe the scene you expect (used for the &quot;From your description&quot; image)</label>
+      <div class="expectation-row">
+        <textarea
+          #expectationTextarea
+          class="expectation-input"
+          name="expectation"
+          [ngModel]="expectationText()"
+          (ngModelChange)="expectationText.set($event)"
+          placeholder="e.g. Watercolor alien riding a golden planet, fire in the sky..."
+          rows="3"
+          [disabled]="isSpinning()"
+        ></textarea>
+        <button
+          type="button"
+          class="auto-generate-btn"
+          (click)="autoGenerateExpectation()"
+          [disabled]="isSpinning()"
+        >
+          <span class="auto-generate-icon">✨</span>
+          Auto generate
+        </button>
+      </div>
+    </div>
+    <div class="bet-amount-row">
+      <span class="bet-amount-label">Bet amount</span>
+      <div class="bet-buttons-row">
+        @for (amount of betOptions; track amount) {
+          <button
+            class="bet-btn"
+            [class.selected]="isSelectedBet(amount)"
+            (click)="setBet(amount)"
+            [disabled]="isSpinning()"
+          >${{ amount.toFixed(2) }}</button>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Two images side by side: from reels + from user description -->
+  @if (isCheckingWin()) {
+    <section class="generated-image-section">
+      <div class="generated-image-placeholder">Generating images and comparing…</div>
+    </section>
+  }
+  @if (lastSpinResult(); as result) {
+    <section class="generated-image-section">
+      @if (!bothImagesReady()) {
+        @if (result.billingLimitReached) {
+          <p class="generated-image-billing-msg">API quota/billing limit reached. Check billing and usage for your OpenAI API key.</p>
+        } @else {
+          <p class="generated-image-billing-msg">Both images are needed for comparison. One or both could not be generated.</p>
+          @if (result.userImageError) {
+            <p class="generated-image-error-msg">Reason: {{ result.userImageError }}</p>
+          }
+          <p class="generated-image-billing-msg">Tip: Type or paste a scene description in the box above (e.g. &quot;Watercolor alien riding a golden planet&quot;), then spin.</p>
+        }
+        <p class="generated-image-match">Match: {{ result.similarityScore }}%</p>
+      }
+    </section>
+  }
+
+  <footer class="bottom-bar">
+    <div class="balance-box">
+      <span class="balance-label">BALANCE</span>
+      <span class="balance-value">{{ balanceFormatted() }}</span>
+    </div>
+    <div class="win-box" [class.has-win]="winAmount() > 0">
+      <span class="win-label">WIN</span>
+      <span class="win-value">{{ winFormatted() }}</span>
+    </div>
+  </footer>
+  </div>
+  }
+</div>
